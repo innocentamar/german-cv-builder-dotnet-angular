@@ -8,7 +8,9 @@ import {
   GeneratedBundle,
   GradeConversionResult,
   JobAnalysisResult,
+  LlmSettingsView,
   MasterProfile,
+  SaveBundleResponse,
   TargetCompany,
 } from './models';
 
@@ -42,6 +44,7 @@ export class ApiService {
     includeBirthDate: boolean;
     includeWorkPermit: boolean;
     prioritizeMatchedSkills: boolean;
+    onePageMode: boolean;
     customSummary: string;
     targetRoleOverride: string;
     jobDescription: string;
@@ -76,5 +79,53 @@ export class ApiService {
 
   deleteApplication(id: string): Observable<void> {
     return this.http.delete<void>(`${this.base}/applications/${id}`);
+  }
+
+  saveBundle(payload: {
+    company: string;
+    role: string;
+    language: string;
+    template: string;
+    includePhoto: boolean;
+    includeBirthDate: boolean;
+    includeWorkPermit: boolean;
+    prioritizeMatchedSkills: boolean;
+    onePageMode: boolean;
+    customSummary: string;
+    targetRoleOverride: string;
+    jobDescription: string;
+    coverLetter?: CoverLetterDraft;
+    alsoTrackInApplications: boolean;
+  }): Observable<SaveBundleResponse> {
+    return this.http.post<SaveBundleResponse>(`${this.base}/bundles/save`, payload);
+  }
+
+  openFolder(folderPath: string): Observable<{ opened: string }> {
+    return this.http.post<{ opened: string }>(`${this.base}/bundles/open`, { folderPath });
+  }
+
+  getAiSettings(): Observable<LlmSettingsView> {
+    return this.http.get<LlmSettingsView>(`${this.base}/ai/settings`);
+  }
+
+  saveAiSettings(payload: {
+    enabled: boolean;
+    provider: string;
+    apiKey: string;
+    clearApiKey: boolean;
+    model: string;
+    baseUrl: string;
+  }): Observable<LlmSettingsView> {
+    return this.http.put<LlmSettingsView>(`${this.base}/ai/settings`, payload);
+  }
+
+  testAiSettings(payload: {
+    provider: string;
+    apiKey: string;
+    clearApiKey: boolean;
+    model: string;
+    baseUrl: string;
+  }): Observable<{ ok: boolean; message: string }> {
+    return this.http.post<{ ok: boolean; message: string }>(`${this.base}/ai/test`, payload);
   }
 }

@@ -16,6 +16,9 @@ npm-debug.log*
 backend/BewerbungStudio.Api/Data/profile.json
 backend/BewerbungStudio.Api/Data/applications.json
 backend/BewerbungStudio.Api/Data/companies.json
+backend/BewerbungStudio.Api/Data/ai-settings.json
+backend/BewerbungStudio.Api/Applications/
+Applications/
 backend/BewerbungStudio.Api/Data/*.jpg
 backend/BewerbungStudio.Api/Data/*.jpeg
 backend/BewerbungStudio.Api/Data/*.png

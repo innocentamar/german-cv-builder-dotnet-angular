@@ -74,6 +74,45 @@
 .status-pill .dot { width: 8px; height: 8px; border-radius: 50%; background: #16a34a; }
 .status-pill.offline { color: var(--danger); background: var(--danger-bg); border-color: var(--danger-border); }
 .status-pill.offline .dot { background: #dc2626; }
+.topbar-right { display: flex; align-items: center; gap: 10px; }
+.ai-btn {
+  padding: 6px 12px;
+  border-radius: 99px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-alt);
+  color: var(--primary);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.ai-btn.ai-on { background: #ede9fe; border-color: #c4b5fd; color: #5b21b6; }
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  display: grid;
+  place-items: center;
+  z-index: 100;
+  padding: 16px;
+}
+.modal-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 20px;
+  width: 100%;
+  max-width: 540px;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
+}
+.agent-box {
+  background: #f5f3ff;
+  border: 1px solid #ddd6fe;
+  border-radius: 10px;
+  padding: 10px 14px;
+  color: #3b0764;
+}
+.agent-list { margin: 4px 0 0; padding-left: 18px; font-size: 12.6px; }
+.agent-list li { margin-bottom: 3px; }
 
 .toast {
   position: fixed;
@@ -266,6 +305,22 @@ textarea { resize: vertical; }
 .seg-meta { font-size: 11px; color: var(--muted); margin-left: 4px; font-weight: 500; }
 
 .download-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.bundle-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  background: var(--success-bg);
+  border: 1px solid var(--success-border);
+  border-radius: 8px;
+  font-size: 12.2px;
+  color: var(--success);
+}
+.bundle-path code { font-weight: 700; word-break: break-all; }
+.bundle-files { font-size: 11px; color: #14532d; opacity: 0.88; margin-top: 2px; }
+.row-actions { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
 .iframe-wrap {
   border: 1px solid var(--border-strong);
   border-radius: 8px;

@@ -8,7 +8,9 @@ import {
   GeneratedBundle,
   GradeConversionResult,
   JobAnalysisResult,
+  LlmSettingsView,
   MasterProfile,
+  SaveBundleResponse,
   TargetCompany,
 } from './models';
 
@@ -44,6 +46,16 @@ export class App implements OnInit {
   readonly toast = signal('');
   readonly loading = signal(false);
   readonly backendOnline = signal(true);
+  readonly showAiModal = signal(false);
+  readonly aiSettings = signal<LlmSettingsView | null>(null);
+  readonly aiTestStatus = signal('');
+  readonly aiTesting = signal(false);
+  aiEnabled = false;
+  aiProvider = 'gemini';
+  aiModel = 'gemini-3.8-flash';
+  aiBaseUrl = '';
+  aiApiKeyInput = '';
+  aiClearKey = false;
 
   // Master data
   readonly profile = signal<MasterProfile | null>(null);
@@ -63,12 +75,15 @@ export class App implements OnInit {
   includeBirthDate = true;
   includeWorkPermit = true;
   prioritizeMatchedSkills = true;
+  onePageMode = true;
   customSummary = '';
   targetRoleOverride = '';
 
   readonly analysis = signal<JobAnalysisResult | null>(null);
   readonly editableLetter = signal<CoverLetterDraft | null>(null);
   readonly generated = signal<GeneratedBundle | null>(null);
+  readonly lastSavedBundle = signal<SaveBundleResponse | null>(null);
+  readonly savingBundle = signal(false);
   readonly previewMode = signal<'resume' | 'letter'>('resume');
   readonly showLatexSource = signal(false);
 
@@ -139,6 +154,82 @@ export class App implements OnInit {
     });
     this.api.getCompanies().subscribe({ next: (c) => this.companies.set(c) });
     this.api.getApplications().subscribe({ next: (a) => this.applications.set(a) });
+    this.api.getAiSettings().subscribe({
+      next: (s) => {
+        this.aiSettings.set(s);
+        this.aiEnabled = s.enabled;
+        this.aiProvider = s.provider || 'gemini';
+        this.aiModel = s.model || 'gemini-3.8-flash';
+        this.aiBaseUrl = s.baseUrl || '';
+      },
+    });
+  }
+
+  onAiProviderChange(): void {
+    if (this.aiProvider === 'gemini') {
+      this.aiModel = 'gemini-3.8-flash';
+      this.aiBaseUrl = '';
+    } else if (this.aiProvider === 'anthropic') {
+      this.aiModel = 'claude-sonnet-4-20250514';
+      this.aiBaseUrl = '';
+    } else {
+      this.aiModel = 'gpt-4o-mini';
+      this.aiBaseUrl = 'https://api.openai.com/v1';
+    }
+  }
+
+  useOllamaPreset(): void {
+    this.aiEnabled = true;
+    this.aiProvider = 'openai-compat';
+    this.aiBaseUrl = 'http://localhost:11434/v1';
+    this.aiModel = 'llama3.2';
+    this.aiApiKeyInput = '';
+    this.aiTestStatus.set('Ollama preset filled — make sure Ollama is running locally.');
+  }
+
+  saveAiSettings(): void {
+    this.api
+      .saveAiSettings({
+        enabled: this.aiEnabled,
+        provider: this.aiProvider,
+        apiKey: this.aiApiKeyInput,
+        clearApiKey: this.aiClearKey,
+        model: this.aiModel,
+        baseUrl: this.aiBaseUrl,
+      })
+      .subscribe({
+        next: (saved) => {
+          this.aiSettings.set(saved);
+          this.aiApiKeyInput = '';
+          this.aiClearKey = false;
+          this.showAiModal.set(false);
+          this.showToast(saved.enabled ? `AI Agent enabled (${saved.provider}: ${saved.model})` : 'AI Agent disabled — using Smart Local Rules.');
+        },
+        error: () => this.showToast('Failed to save AI settings.'),
+      });
+  }
+
+  testAiConnection(): void {
+    this.aiTesting.set(true);
+    this.aiTestStatus.set('Testing connection...');
+    this.api
+      .testAiSettings({
+        provider: this.aiProvider,
+        apiKey: this.aiApiKeyInput,
+        clearApiKey: this.aiClearKey,
+        model: this.aiModel,
+        baseUrl: this.aiBaseUrl,
+      })
+      .subscribe({
+        next: (r) => {
+          this.aiTesting.set(false);
+          this.aiTestStatus.set(`✓ ${r.message}`);
+        },
+        error: (err) => {
+          this.aiTesting.set(false);
+          this.aiTestStatus.set(`✕ ${err?.error?.message ?? 'Connection failed.'}`);
+        },
+      });
   }
 
   loadSampleAd(): void {
@@ -179,13 +270,18 @@ export class App implements OnInit {
           this.analysis.set(res);
           this.docLanguage = res.detectedLanguage === 'de' ? 'de' : 'en';
           const p = this.profile();
-          if (p) {
+          if (res.tailoredSummary) {
+            this.customSummary = res.tailoredSummary;
+          } else if (p) {
             this.customSummary = this.docLanguage === 'de' ? p.summaryDe : p.summaryEn;
-            if (res.detectedRole) this.targetRoleOverride = res.detectedRole;
+          }
+          // Keep the candidate's own CV headline intact (don't paste employer product names like "centralhub" into it!)
+          if (!this.targetRoleOverride && p) {
+            this.targetRoleOverride = p.targetRole;
           }
           this.editableLetter.set(structuredClone(res.draftLetter));
           this.refreshPreview();
-          this.showToast(`Analyzed: ${res.matchScore}% match (${res.detectedLanguage.toUpperCase()})`);
+          this.showToast(`${res.detectedCompany || 'Job'} analyzed: ${res.matchScore}% (${res.usedLlm ? 'AI Agent' : 'Local Rules'})`);
         },
         error: () => {
           this.loading.set(false);
@@ -225,6 +321,7 @@ export class App implements OnInit {
         includeBirthDate: this.includeBirthDate,
         includeWorkPermit: this.includeWorkPermit,
         prioritizeMatchedSkills: this.prioritizeMatchedSkills,
+        onePageMode: this.onePageMode,
         customSummary: this.customSummary,
         targetRoleOverride: this.targetRoleOverride,
         jobDescription: this.jobDescription,
@@ -298,6 +395,50 @@ export class App implements OnInit {
     const g = this.generated();
     if (!g) return;
     navigator.clipboard.writeText(g.resumePlainText).then(() => this.showToast('Plain-text ATS CV copied to clipboard.'));
+  }
+
+  saveBundleToFolder(): void {
+    const a = this.analysis();
+    const company = this.editableLetter()?.company || a?.detectedCompany || this.overrideCompany || '';
+    const role = a?.detectedRole || this.overrideRole || this.targetRoleOverride || '';
+    this.savingBundle.set(true);
+    this.api
+      .saveBundle({
+        company,
+        role,
+        language: this.docLanguage,
+        template: this.docTemplate,
+        includePhoto: this.includePhoto,
+        includeBirthDate: this.includeBirthDate,
+        includeWorkPermit: this.includeWorkPermit,
+        prioritizeMatchedSkills: this.prioritizeMatchedSkills,
+        onePageMode: this.onePageMode,
+        customSummary: this.customSummary,
+        targetRoleOverride: this.targetRoleOverride,
+        jobDescription: this.jobDescription,
+        coverLetter: this.editableLetter() ?? undefined,
+        alsoTrackInApplications: true,
+      })
+      .subscribe({
+        next: (res) => {
+          this.savingBundle.set(false);
+          this.lastSavedBundle.set(res);
+          if (res.application) {
+            this.applications.update((list) => [res.application!, ...list]);
+          }
+          this.showToast(`Saved ${res.files.length} files to Applications/${res.folderName}`);
+        },
+        error: () => {
+          this.savingBundle.set(false);
+          this.showToast('Failed to save application bundle.');
+        },
+      });
+  }
+
+  openSavedFolder(folderPath: string): void {
+    this.api.openFolder(folderPath).subscribe({
+      error: (err) => this.showToast(err?.error?.error ?? 'Could not open folder.'),
+    });
   }
 
   saveCurrentToTracker(): void {

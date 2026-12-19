@@ -116,6 +116,8 @@ export interface JobAnalysisResult {
   detectedCompany: string;
   detectedRole: string;
   detectedContact: string;
+  detectedEmail?: string;
+  detectedLocation?: string;
   germanRequirementLevel: string;
   germanRequirementQuote: string;
   hasGermanBarrier: boolean;
@@ -123,10 +125,25 @@ export interface JobAnalysisResult {
   fitVerdictCode: string;
   fitVerdictTitle: string;
   fitVerdictSummary: string;
+  engineUsed?: string;
+  usedLlm?: boolean;
+  llmFallbackNote?: string;
+  tailoredSummary?: string;
+  agentInsights?: string[];
+  interviewHooks?: string[];
   presentSkills: SkillMatchItem[];
   missingSkills: SkillMatchItem[];
   draftLetter: CoverLetterDraft;
   profileChecks: CheckNote[];
+}
+
+export interface LlmSettingsView {
+  enabled: boolean;
+  provider: string;
+  hasApiKey: boolean;
+  apiKeyMasked: string;
+  model: string;
+  baseUrl: string;
 }
 
 export interface GeneratedBundle {
@@ -167,6 +184,14 @@ export interface ApplicationRecord {
   appliedDate: string;
   jobUrl: string;
   notes: string;
+  folderPath?: string;
+}
+
+export interface SaveBundleResponse {
+  folderName: string;
+  folderPath: string;
+  files: string[];
+  application?: ApplicationRecord;
 }
 
 export interface GradeConversionResult {

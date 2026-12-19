@@ -26,11 +26,94 @@
       </button>
     </nav>
 
-    <div class="status-pill" [class.offline]="!backendOnline()">
-      <span class="dot"></span>
-      {{ backendOnline() ? 'Local API Connected' : 'API Offline' }}
+    <div class="topbar-right">
+      <button type="button" class="ai-btn" [class.ai-on]="aiSettings()?.enabled" (click)="showAiModal.set(true)">
+        @if (aiSettings()?.enabled) {
+          ✦ AI: {{ aiSettings()?.provider }}
+        } @else {
+          ⚙ Configure AI Agent
+        }
+      </button>
+      <div class="status-pill" [class.offline]="!backendOnline()">
+        <span class="dot"></span>
+        {{ backendOnline() ? 'API Online' : 'API Offline' }}
+      </div>
     </div>
   </header>
+
+  @if (showAiModal()) {
+    <div class="modal-backdrop" (click)="showAiModal.set(false)">
+      <div class="modal-card" (click)="$event.stopPropagation()">
+        <div class="card-head">
+          <h2>Agentic AI / LLM Settings</h2>
+          <button type="button" class="btn-ghost btn-sm" (click)="showAiModal.set(false)">✕</button>
+        </div>
+        <p class="tiny-note mb-10">
+          Connect an LLM to power the 3-step Agentic pipeline (<strong>Extract → Tailor → Verify</strong>). Keys stay <strong>100% local</strong> inside gitignored <code>Data/ai-settings.json</code>. Leave disabled to use upgraded Smart Local Rules offline.
+        </p>
+
+        <label class="check-label mb-10">
+          <input type="checkbox" [(ngModel)]="aiEnabled" />
+          Enable Agentic AI (Gemini / OpenAI / Groq / Ollama / Claude)
+        </label>
+
+        <div class="grid-2">
+          <label class="field">
+            <span>Provider</span>
+            <select [(ngModel)]="aiProvider" (change)="onAiProviderChange()">
+              <option value="gemini">Google Gemini (Interactions API)</option>
+              <option value="openai-compat">OpenAI / Groq / OpenRouter / Ollama</option>
+              <option value="anthropic">Anthropic Claude</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Model Name</span>
+            <input type="text" [(ngModel)]="aiModel" placeholder="gemini-3.8-flash" />
+          </label>
+        </div>
+
+        @if (aiProvider === 'openai-compat') {
+          <label class="field mt-10">
+            <span>Base URL (e.g. OpenAI, Groq, or local Ollama)</span>
+            <input type="text" [(ngModel)]="aiBaseUrl" placeholder="http://localhost:11434/v1" />
+          </label>
+          <button type="button" class="btn-ghost btn-sm mt-10" (click)="useOllamaPreset()">
+            Use Free Local Ollama Preset (no API key)
+          </button>
+        }
+
+        <label class="field mt-10">
+          <span>
+            API Key
+            @if (aiSettings()?.hasApiKey) {
+              (saved: {{ aiSettings()?.apiKeyMasked }} — leave blank to keep)
+            }
+          </span>
+          <input type="password" [(ngModel)]="aiApiKeyInput" placeholder="Paste API key (stored locally only)" />
+        </label>
+
+        @if (aiSettings()?.hasApiKey) {
+          <label class="check-label mt-10">
+            <input type="checkbox" [(ngModel)]="aiClearKey" />
+            Remove saved API key
+          </label>
+        }
+
+        @if (aiTestStatus()) {
+          <div class="alert mt-10" [class.alert-ok]="aiTestStatus().startsWith('✓')" [class.alert-info]="!aiTestStatus().startsWith('✓') && !aiTestStatus().startsWith('✕')" [class.alert-warn]="aiTestStatus().startsWith('✕')">
+            {{ aiTestStatus() }}
+          </div>
+        }
+
+        <div class="action-row mt-12">
+          <button type="button" class="btn-secondary" [disabled]="aiTesting()" (click)="testAiConnection()">
+            {{ aiTesting() ? 'Testing...' : 'Test Connection' }}
+          </button>
+          <button type="button" class="btn-primary" (click)="saveAiSettings()">Save AI Settings</button>
+        </div>
+      </div>
+    </div>
+  }
 
   @if (toast()) {
     <div class="toast" role="status">{{ toast() }}</div>
@@ -110,6 +193,13 @@
                   </div>
                   <p class="verdict-text">{{ a.fitVerdictSummary }}</p>
                   <div class="meta-chips">
+                    <span class="meta-chip" [class.chip-ok]="a.usedLlm">{{ a.engineUsed || 'Smart Local Rules' }}</span>
+                    @if (a.detectedCompany) {
+                      <span class="meta-chip">Company: <strong>{{ a.detectedCompany }}</strong></span>
+                    }
+                    @if (a.detectedEmail) {
+                      <a class="meta-chip" [href]="'mailto:' + a.detectedEmail">{{ a.detectedEmail }}</a>
+                    }
                     <span class="meta-chip" [class.chip-warn]="a.hasGermanBarrier" [class.chip-ok]="!a.hasGermanBarrier">
                       German required: {{ a.germanRequirementLevel }}
                     </span>
@@ -120,6 +210,31 @@
                   </div>
                 </div>
               </div>
+
+              @if (a.llmFallbackNote) {
+                <div class="alert alert-info mt-10">{{ a.llmFallbackNote }}</div>
+              }
+
+              @if ((a.agentInsights?.length ?? 0) > 0 || (a.interviewHooks?.length ?? 0) > 0) {
+                <div class="agent-box mt-12">
+                  @if (a.agentInsights?.length) {
+                    <div>
+                      <div class="mini-title">✦ Agent Strategic Insights</div>
+                      <ul class="agent-list">
+                        @for (ins of a.agentInsights!; track ins) { <li>{{ ins }}</li> }
+                      </ul>
+                    </div>
+                  }
+                  @if (a.interviewHooks?.length) {
+                    <div class="mt-10">
+                      <div class="mini-title">Interview Talking Points (Verified From Your CV)</div>
+                      <ul class="agent-list">
+                        @for (hk of a.interviewHooks!; track hk) { <li>{{ hk }}</li> }
+                      </ul>
+                    </div>
+                  }
+                </div>
+              }
 
               @if (a.hasGermanBarrier) {
                 <div class="alert alert-warn mt-12">
@@ -193,6 +308,10 @@
             </label>
 
             <div class="toggles mt-10">
+              <label class="check-label">
+                <input type="checkbox" [(ngModel)]="onePageMode" (change)="refreshPreview()" />
+                <strong>1-Page Impact Mode</strong> (top quantified points)
+              </label>
               <label class="check-label">
                 <input type="checkbox" [(ngModel)]="includePhoto" (change)="refreshPreview()" />
                 Include photo (AGG optional)
@@ -291,11 +410,14 @@
             </div>
 
             <div class="download-bar">
-              <button type="button" class="btn-primary btn-sm" (click)="printPdf(previewMode())">
+              <button type="button" class="btn-primary btn-sm" [disabled]="savingBundle()" (click)="saveBundleToFolder()">
+                {{ savingBundle() ? 'Saving...' : 'Save Bundle to Folder' }}
+              </button>
+              <button type="button" class="btn-secondary btn-sm" (click)="printPdf(previewMode())">
                 Print / Save PDF
               </button>
               <button type="button" class="btn-secondary btn-sm" (click)="downloadFile(previewMode() === 'resume' ? 'resume-tex' : 'letter-tex')">
-                Download .tex (LaTeX)
+                Download .tex
               </button>
               <button type="button" class="btn-secondary btn-sm" (click)="downloadFile(previewMode() === 'resume' ? 'resume-html' : 'letter-html')">
                 Download .html
@@ -306,6 +428,19 @@
                 </button>
               }
             </div>
+
+            @if (lastSavedBundle(); as sb) {
+              <div class="bundle-banner">
+                <div>
+                  <strong>Saved {{ sb.files.length }} files + logged in tracker:</strong>
+                  <div class="bundle-path"><code>Applications\{{ sb.folderName }}</code></div>
+                  <div class="bundle-files">{{ sb.files.join(' · ') }}</div>
+                </div>
+                <button type="button" class="btn-secondary btn-sm" (click)="openSavedFolder(sb.folderPath)">
+                  Open Folder
+                </button>
+              </div>
+            }
 
             @if (generated(); as g) {
               @if (showLatexSource()) {
@@ -386,7 +521,12 @@
                     </td>
                     <td><input type="date" [(ngModel)]="rec.appliedDate" (blur)="updateApplication(rec)" class="inline-input" /></td>
                     <td><input type="text" [(ngModel)]="rec.notes" (blur)="updateApplication(rec)" placeholder="Notes..." class="inline-input notes-input" /></td>
-                    <td><button type="button" class="btn-danger-ghost" (click)="deleteApplication(rec.id)">✕</button></td>
+                    <td class="row-actions">
+                      @if (rec.folderPath) {
+                        <button type="button" class="btn-ghost btn-sm" (click)="openSavedFolder(rec.folderPath)">Folder</button>
+                      }
+                      <button type="button" class="btn-danger-ghost" (click)="deleteApplication(rec.id)">✕</button>
+                    </td>
                   </tr>
                 }
               </tbody>

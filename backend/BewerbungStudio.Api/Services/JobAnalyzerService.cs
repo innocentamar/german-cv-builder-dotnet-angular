@@ -59,7 +59,10 @@ public sealed class JobAnalyzerService
         ("Postman", [@"\bpostman\b"]),
         ("Agile / Scrum", [@"\bscrum\b", @"\bagile\w*\b", @"\bkanban\b"]),
         ("Jira / Confluence", [@"\bjira\b", @"\bconfluence\b"]),
-        ("AI Coding Tools", [@"\bgithub\s*copilot\b", @"\bcopilot\b", @"\bki-tools?\b", @"\bki-gestützt\w*\b", @"\bai[- ]assisted\b", @"\bchatgpt\b"]),
+        ("AI Coding Tools", [@"\bgithub\s*copilot\b", @"\bcopilot\b", @"\bki-tools?\b", @"\bki-gestützt\w*\b", @"\bai[- ]assisted\b", @"\bchatgpt\b", @"\bclaude\b"]),
+        ("Tailwind CSS", [@"\btailwind(?:\s*css)?\b"]),
+        ("Azure SQL", [@"\bazure\s*sql\b"]),
+        ("SAP Ariba / SRM", [@"\bsap\s+(?:ariba|srm|hana|s\/4hana|btp)\b"]),
         ("WCAG / Accessibility", [@"\bwcag\b", @"\bbarrierefreiheit\b", @"\baccessibility\b"]),
         ("Python", [@"\bpython\b"]),
         ("Java", [@"\bjava\b(?!script)"]),
@@ -136,9 +139,10 @@ public sealed class JobAnalyzerService
         var requiredYears = DetectRequiredYears(text);
         var candidateYears = EstimateExperienceYears(profile);
 
+        var detectedEmail = DetectEmail(text);
         var detectedCompany = !string.IsNullOrWhiteSpace(request.Company)
             ? request.Company.Trim()
-            : DetectCompany(text);
+            : DetectCompany(text, detectedEmail);
         var detectedRole = !string.IsNullOrWhiteSpace(request.RoleTitle)
             ? request.RoleTitle.Trim()
             : DetectRole(text);
@@ -156,6 +160,7 @@ public sealed class JobAnalyzerService
             DetectedCompany = detectedCompany,
             DetectedRole = detectedRole,
             DetectedContact = detectedContact,
+            DetectedEmail = detectedEmail,
             GermanRequirementLevel = germanLevel,
             GermanRequirementQuote = germanQuote,
             HasGermanBarrier = hasGermanBarrier,
@@ -163,6 +168,7 @@ public sealed class JobAnalyzerService
             FitVerdictCode = verdictCode,
             FitVerdictTitle = verdictTitle,
             FitVerdictSummary = verdictSummary,
+            EngineUsed = "Smart Local Rules",
             PresentSkills = present,
             MissingSkills = missing,
             ProfileChecks = RunProfileChecks(profile)
@@ -429,18 +435,57 @@ public sealed class JobAnalyzerService
         return null;
     }
 
-    private static string DetectCompany(string text)
+    private static readonly HashSet<string> GenericMailDomains = new(StringComparer.OrdinalIgnoreCase)
     {
-        // Look for explicit recruiting footer or common German entity pattern
-        var m = Regex.Match(text, @"Your\s+([A-ZÄÖÜ][A-Za-zÄÖÜäöüß0-9&.\- ]{1,30}?)\s+Recruiting", RegexOptions.IgnoreCase);
-        if (m.Success) return m.Groups[1].Value.Trim();
+        "gmail", "googlemail", "outlook", "hotmail", "live", "yahoo", "icloud", "gmx", "web", "t-online",
+        "stepstone", "indeed", "linkedin", "xing", "join", "greenhouse", "lever", "workday", "personio", "softgarden", "example"
+    };
 
-        m = Regex.Match(text, @"\b([A-ZÄÖÜ][A-Za-zÄÖÜäöüß0-9&\- ]{1,30}\s+(?:GmbH|AG|SE|KG))\b");
-        if (m.Success) return m.Groups[1].Value.Trim();
+    private static string DetectEmail(string text)
+    {
+        var m = Regex.Match(text, @"\b([A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,})\b");
+        return m.Success ? m.Groups[1].Value : "";
+    }
 
-        foreach (var known in new[] { "ZEISS", "Wipro", "TCS", "Infosys", "LTIMindtree", "Deloitte", "Cognizant", "Capgemini", "Accenture", "HCLTech", "Tech Mahindra", "DXC", "EPAM", "NTT DATA", "Siemens Energy", "Siemens", "SAP", "Bosch", "Microsoft", "Zalando", "SumUp", "N26", "Delivery Hero", "HelloFresh" })
+    private static string DetectCompany(string text, string detectedEmail)
+    {
+        // Priority 1: Explicit recruiting/branding phrases
+        var phrasePatterns = new[]
         {
-            if (Regex.IsMatch(text, $@"\b{Regex.Escape(known)}\b", RegexOptions.IgnoreCase))
+            @"""part\s+of\s+([A-Za-zÄÖÜäöüß0-9&.\- ]{2,35}?)""",
+            @"\bpart\s+of\s+([A-Za-zÄÖÜäöüß0-9&.\- ]{2,30}?)\s*(?:[-–—,\n.]|\bgroup\b)",
+            @"\bYour\s+([A-ZÄÖÜ][A-Za-zÄÖÜäöüß0-9&.\- ]{1,30}?)\s+Recruiting",
+            @"\bWir\s+bei\s+([A-Za-zÄÖÜäöüß0-9&.\-]{2,30}?)\s+(?:glauben|sind|bieten|suchen|arbeiten|entwickeln|stehen)",
+            @"\b(?:Welcome\s+to|Willkommen\s+bei|About)\s+([A-ZÄÖÜ][A-Za-zÄÖÜäöüß0-9&.\- ]{1,30}?)(?:\s*[-–—,\n:]|\s+is\b|\s+ist\b)"
+        };
+        foreach (var pat in phrasePatterns)
+        {
+            var pm = Regex.Match(text, pat, RegexOptions.IgnoreCase);
+            if (pm.Success)
+            {
+                var hit = pm.Groups[1].Value.Trim();
+                if (hit.Length is >= 2 and <= 40 && !hit.Equals("the job", StringComparison.OrdinalIgnoreCase))
+                    return hit;
+            }
+        }
+
+        // Priority 2: Non-generic recruiting email domain (e.g. jobs@netgo.de -> netgo)
+        if (!string.IsNullOrWhiteSpace(detectedEmail))
+        {
+            var domainPart = detectedEmail.Split('@')[1].Split('.')[0];
+            if (domainPart.Length >= 2 && !GenericMailDomains.Contains(domainPart))
+                return domainPart;
+        }
+
+        // Priority 3: Legal German entity name (GmbH, AG, SE, KG)
+        var em = Regex.Match(text, @"\b([A-ZÄÖÜ][A-Za-zÄÖÜäöüß0-9&\-]+(?:\s+[A-ZÄÖÜ][A-Za-zÄÖÜäöüß0-9&\-]+){0,3}\s+(?:GmbH|AG|SE|KG))\b");
+        if (em.Success) return em.Groups[1].Value.Trim();
+
+        // Priority 4: Known companies — ONLY when NOT used as a product name (e.g. never match "SAP" inside "SAP Ariba" / "SAP SRM"!)
+        var productFollow = @"(?!\s+(?:Ariba|SRM|HANA|S\/4HANA|ERP|CRM|BTP|Fiori|ABAP|CPI|Azure|SQL|Visual|Studio|Office|365|Windows|Teams|Server|Word|Excel|Power|Exchange|SharePoint|Copilot|AWS))";
+        foreach (var known in new[] { "ZEISS", "Wipro", "TCS", "Infosys", "LTIMindtree", "Deloitte", "Cognizant", "Capgemini", "Accenture", "Avanade", "HCLTech", "Tech Mahindra", "DXC", "EPAM", "GlobalLogic", "NTT DATA", "Siemens Energy", "Siemens", "SAP", "Bosch", "Microsoft", "Zalando", "SumUp", "N26", "Delivery Hero", "HelloFresh" })
+        {
+            if (Regex.IsMatch(text, $@"\b{Regex.Escape(known)}\b{productFollow}", RegexOptions.IgnoreCase))
                 return known;
         }
         return "";
@@ -448,12 +493,16 @@ public sealed class JobAnalyzerService
 
     private static string DetectRole(string text)
     {
-        var lines = text.Split('\n').Select(l => l.Trim()).Where(l => l.Length is >= 5 and <= 90).ToList();
+        var lines = text.Split('\n').Select(l => l.Trim()).Where(l => l.Length is >= 5 and <= 100).ToList();
         var hit = lines.FirstOrDefault(l =>
             Regex.IsMatch(l, @"(developer|engineer|entwickler|architect|architekt|\.net|c#|full[- ]?stack)", RegexOptions.IgnoreCase) &&
             !l.StartsWith("about", StringComparison.OrdinalIgnoreCase) &&
-            !l.StartsWith("ihre aufgaben", StringComparison.OrdinalIgnoreCase));
-        return hit ?? "";
+            !l.StartsWith("ihre aufgaben", StringComparison.OrdinalIgnoreCase) &&
+            !l.StartsWith("dein profil", StringComparison.OrdinalIgnoreCase) &&
+            !Regex.IsMatch(l, @"^(gute|sehr gute|mehrjährige|erfahrung|kenntnisse)\b", RegexOptions.IgnoreCase));
+        if (hit is null) return "";
+        // Strip German gender tags cleanly so subjects & folder names stay crisp
+        return Regex.Replace(hit, @"\s*\((?:m\/w\/d|w\/m\/d|m\/f\/d|f\/m\/d|all genders)\)", "", RegexOptions.IgnoreCase).Trim();
     }
 
     private static string DetectContact(string text)

@@ -123,6 +123,8 @@ public sealed class JobAnalysisResult
     public string DetectedCompany { get; set; } = "";
     public string DetectedRole { get; set; } = "";
     public string DetectedContact { get; set; } = "";
+    public string DetectedEmail { get; set; } = "";
+    public string DetectedLocation { get; set; } = "";
     public string GermanRequirementLevel { get; set; } = "Not specified";
     public string GermanRequirementQuote { get; set; } = "";
     public bool HasGermanBarrier { get; set; }
@@ -130,11 +132,46 @@ public sealed class JobAnalysisResult
     public string FitVerdictCode { get; set; } = "partial_fit";
     public string FitVerdictTitle { get; set; } = "";
     public string FitVerdictSummary { get; set; } = "";
+    public string EngineUsed { get; set; } = "Smart Local Rules";
+    public bool UsedLlm { get; set; }
+    public string LlmFallbackNote { get; set; } = "";
+    public string TailoredSummary { get; set; } = "";
+    public List<string> AgentInsights { get; set; } = [];
+    public List<string> InterviewHooks { get; set; } = [];
     public List<SkillMatchItem> PresentSkills { get; set; } = [];
     public List<SkillMatchItem> MissingSkills { get; set; } = [];
     public List<string> SuggestedSummaryEn { get; set; } = [];
     public CoverLetterDraft DraftLetter { get; set; } = new();
     public List<CheckNote> ProfileChecks { get; set; } = [];
+}
+
+public sealed class LlmSettings
+{
+    public bool Enabled { get; set; }
+    public string Provider { get; set; } = "gemini"; // gemini | openai-compat | anthropic
+    public string ApiKey { get; set; } = "";
+    public string Model { get; set; } = "gemini-3.8-flash";
+    public string BaseUrl { get; set; } = ""; // e.g. http://localhost:11434/v1 for Ollama, https://api.openai.com/v1
+}
+
+public sealed class LlmSettingsView
+{
+    public bool Enabled { get; set; }
+    public string Provider { get; set; } = "gemini";
+    public bool HasApiKey { get; set; }
+    public string ApiKeyMasked { get; set; } = "";
+    public string Model { get; set; } = "gemini-3.8-flash";
+    public string BaseUrl { get; set; } = "";
+}
+
+public sealed class LlmSettingsUpdateRequest
+{
+    public bool Enabled { get; set; }
+    public string Provider { get; set; } = "gemini";
+    public string ApiKey { get; set; } = ""; // empty keeps existing key unless ClearApiKey=true
+    public bool ClearApiKey { get; set; }
+    public string Model { get; set; } = "gemini-3.8-flash";
+    public string BaseUrl { get; set; } = "";
 }
 
 public sealed class CoverLetterDraft
@@ -160,6 +197,7 @@ public sealed class DocumentGenerateRequest
     public bool IncludeBirthDate { get; set; } = true;
     public bool IncludeWorkPermit { get; set; } = true;
     public bool PrioritizeMatchedSkills { get; set; } = true;
+    public bool OnePageMode { get; set; } = true;
     public string CustomSummary { get; set; } = "";
     public string TargetRoleOverride { get; set; } = "";
     public string JobDescription { get; set; } = "";
@@ -207,6 +245,38 @@ public sealed class ApplicationRecord
     public string AppliedDate { get; set; } = "";
     public string JobUrl { get; set; } = "";
     public string Notes { get; set; } = "";
+    public string FolderPath { get; set; } = "";
+}
+
+public sealed class SaveBundleRequest
+{
+    public string Company { get; set; } = "";
+    public string Role { get; set; } = "";
+    public string Language { get; set; } = "en";
+    public string Template { get; set; } = "latex-serif";
+    public bool IncludePhoto { get; set; } = true;
+    public bool IncludeBirthDate { get; set; } = true;
+    public bool IncludeWorkPermit { get; set; } = true;
+    public bool PrioritizeMatchedSkills { get; set; } = true;
+    public bool OnePageMode { get; set; } = true;
+    public string CustomSummary { get; set; } = "";
+    public string TargetRoleOverride { get; set; } = "";
+    public string JobDescription { get; set; } = "";
+    public CoverLetterDraft? CoverLetter { get; set; }
+    public bool AlsoTrackInApplications { get; set; } = true;
+}
+
+public sealed class SaveBundleResponse
+{
+    public string FolderName { get; set; } = "";
+    public string FolderPath { get; set; } = "";
+    public List<string> Files { get; set; } = [];
+    public ApplicationRecord? Application { get; set; }
+}
+
+public sealed class OpenFolderRequest
+{
+    public string FolderPath { get; set; } = "";
 }
 
 public sealed class GradeConversionRequest

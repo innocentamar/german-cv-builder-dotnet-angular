@@ -9,6 +9,7 @@ public sealed class DataStore
     private readonly string _profilePath;
     private readonly string _companiesPath;
     private readonly string _applicationsPath;
+    private readonly string _aiSettingsPath;
     private readonly SemaphoreSlim _lock = new(1, 1);
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -25,6 +26,7 @@ public sealed class DataStore
         _profilePath = Path.Combine(_dataDir, "profile.json");
         _companiesPath = Path.Combine(_dataDir, "companies.json");
         _applicationsPath = Path.Combine(_dataDir, "applications.json");
+        _aiSettingsPath = Path.Combine(_dataDir, "ai-settings.json");
         EnsureSeeded(env.ContentRootPath);
     }
 
@@ -138,6 +140,56 @@ public sealed class DataStore
         }
         finally { _lock.Release(); }
     }
+
+    public async Task<LlmSettings> GetAiSettingsAsync()
+    {
+        await _lock.WaitAsync();
+        try
+        {
+            if (!File.Exists(_aiSettingsPath))
+                return new LlmSettings();
+            var json = await File.ReadAllTextAsync(_aiSettingsPath);
+            return JsonSerializer.Deserialize<LlmSettings>(json, JsonOptions) ?? new LlmSettings();
+        }
+        finally { _lock.Release(); }
+    }
+
+    public async Task<LlmSettings> SaveAiSettingsAsync(LlmSettingsUpdateRequest req)
+    {
+        await _lock.WaitAsync();
+        try
+        {
+            var current = File.Exists(_aiSettingsPath)
+                ? JsonSerializer.Deserialize<LlmSettings>(await File.ReadAllTextAsync(_aiSettingsPath), JsonOptions) ?? new LlmSettings()
+                : new LlmSettings();
+
+            current.Enabled = req.Enabled;
+            current.Provider = string.IsNullOrWhiteSpace(req.Provider) ? "gemini" : req.Provider.Trim();
+            current.Model = string.IsNullOrWhiteSpace(req.Model) ? "gemini-3.8-flash" : req.Model.Trim();
+            current.BaseUrl = req.BaseUrl?.Trim() ?? "";
+
+            if (req.ClearApiKey)
+                current.ApiKey = "";
+            else if (!string.IsNullOrWhiteSpace(req.ApiKey))
+                current.ApiKey = req.ApiKey.Trim();
+
+            await File.WriteAllTextAsync(_aiSettingsPath, JsonSerializer.Serialize(current, JsonOptions));
+            return current;
+        }
+        finally { _lock.Release(); }
+    }
+
+    public static LlmSettingsView ToView(LlmSettings s) => new()
+    {
+        Enabled = s.Enabled,
+        Provider = s.Provider,
+        HasApiKey = !string.IsNullOrWhiteSpace(s.ApiKey),
+        ApiKeyMasked = string.IsNullOrWhiteSpace(s.ApiKey)
+            ? ""
+            : (s.ApiKey.Length <= 8 ? "••••" : $"{s.ApiKey[..4]}••••{s.ApiKey[^4..]}"),
+        Model = s.Model,
+        BaseUrl = s.BaseUrl
+    };
 
     private static MasterProfile CreateSeedProfile(string photoDataUrl) => new()
     {
