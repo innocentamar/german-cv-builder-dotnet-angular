@@ -1,0 +1,657 @@
+<div class="shell">
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">BS</div>
+      <div>
+        <div class="brand-name">BewerbungStudio</div>
+        <div class="brand-sub">German CV &amp; Anschreiben Builder · ASP.NET Core + Angular</div>
+      </div>
+    </div>
+
+    <nav class="tabs" aria-label="Primary">
+      <button type="button" [class.active]="activeTab() === 'tailor'" (click)="activeTab.set('tailor')">
+        Tailor &amp; Generate
+      </button>
+      <button type="button" [class.active]="activeTab() === 'companies'" (click)="activeTab.set('companies')">
+        Companies &amp; Tracker
+        @if (applications().length > 0) {
+          <span class="tab-badge">{{ applications().length }}</span>
+        }
+      </button>
+      <button type="button" [class.active]="activeTab() === 'profile'" (click)="activeTab.set('profile')">
+        Master Profile
+      </button>
+      <button type="button" [class.active]="activeTab() === 'guide'" (click)="activeTab.set('guide')">
+        ATS &amp; LaTeX Guide
+      </button>
+    </nav>
+
+    <div class="status-pill" [class.offline]="!backendOnline()">
+      <span class="dot"></span>
+      {{ backendOnline() ? 'Local API Connected' : 'API Offline' }}
+    </div>
+  </header>
+
+  @if (toast()) {
+    <div class="toast" role="status">{{ toast() }}</div>
+  }
+
+  <main class="container">
+    <!-- ==================== TAB 1: TAILOR & GENERATE ==================== -->
+    @if (activeTab() === 'tailor') {
+      <div class="workspace">
+        <!-- Left column: Job description, analysis, cover letter editor -->
+        <section class="left-pane">
+          <div class="card">
+            <div class="card-head">
+              <h2>1. Paste Any Job Description</h2>
+              <div class="head-actions">
+                <button type="button" class="btn-ghost" (click)="loadSampleAd()">Load Sample English Ad</button>
+                <button type="button" class="btn-ghost" (click)="clearJob()">Clear</button>
+              </div>
+            </div>
+
+            <textarea
+              class="jd-input"
+              rows="8"
+              placeholder="Paste the full German or English job ad here (tasks, requirements, contact person)..."
+              [(ngModel)]="jobDescription"
+            ></textarea>
+
+            <div class="grid-3 mt-10">
+              <label class="field">
+                <span>Company (optional)</span>
+                <input type="text" [(ngModel)]="overrideCompany" placeholder="Auto-detected" />
+              </label>
+              <label class="field">
+                <span>Role Title (optional)</span>
+                <input type="text" [(ngModel)]="overrideRole" placeholder="Auto-detected" />
+              </label>
+              <label class="field">
+                <span>Contact Person (optional)</span>
+                <input type="text" [(ngModel)]="overrideContact" placeholder="e.g. Jonas Weickenmeier" />
+              </label>
+            </div>
+
+            <div class="action-row mt-12">
+              <label class="inline-select">
+                <span>Output language:</span>
+                <select [(ngModel)]="preferredLanguage">
+                  <option value="auto">Auto-detect from ad</option>
+                  <option value="en">English</option>
+                  <option value="de">German (Deutsch)</option>
+                </select>
+              </label>
+
+              <button type="button" class="btn-primary" [disabled]="loading()" (click)="analyze()">
+                {{ loading() ? 'Analyzing...' : 'Analyze & Tailor CV + Letter' }}
+              </button>
+            </div>
+          </div>
+
+          <!-- Analysis Results -->
+          @if (analysis(); as a) {
+            <div class="card">
+              <div class="card-head">
+                <h2>2. Match Analysis &amp; German Market Check</h2>
+                <button type="button" class="btn-secondary" (click)="saveCurrentToTracker()">
+                  + Save to Tracker
+                </button>
+              </div>
+
+              <div class="verdict-row">
+                <div class="score-ring" [style.border-color]="scoreColor(a.matchScore)" [style.color]="scoreColor(a.matchScore)">
+                  <span class="score-num">{{ a.matchScore }}%</span>
+                  <span class="score-lbl">Match</span>
+                </div>
+                <div class="verdict-body">
+                  <div class="verdict-badge" [class]="'verdict-' + a.fitVerdictCode">
+                    {{ a.fitVerdictTitle }}
+                  </div>
+                  <p class="verdict-text">{{ a.fitVerdictSummary }}</p>
+                  <div class="meta-chips">
+                    <span class="meta-chip" [class.chip-warn]="a.hasGermanBarrier" [class.chip-ok]="!a.hasGermanBarrier">
+                      German required: {{ a.germanRequirementLevel }}
+                    </span>
+                    @if (a.requiredYears) {
+                      <span class="meta-chip">Experience asked: {{ a.requiredYears }}+ yrs</span>
+                    }
+                    <span class="meta-chip">Ad language: {{ a.detectedLanguage.toUpperCase() }}</span>
+                  </div>
+                </div>
+              </div>
+
+              @if (a.hasGermanBarrier) {
+                <div class="alert alert-warn mt-12">
+                  <strong>German language gate detected:</strong> This ad asks for
+                  <em>{{ a.germanRequirementLevel }}</em>
+                  @if (a.germanRequirementQuote) { ("{{ a.germanRequirementQuote }}") }
+                  while your profile currently lists an earlier level. Keep it honest on your CV — and prioritize English-first postings from the <em>Companies</em> tab for much higher interview rates.
+                </div>
+              }
+
+              <div class="skills-split mt-12">
+                <div>
+                  <div class="mini-title ok-title">Matched in Your CV ({{ a.presentSkills.length }})</div>
+                  <div class="chips">
+                    @for (s of a.presentSkills; track s.skill) {
+                      <span class="chip chip-present">{{ s.skill }} @if (s.mentions > 1) { ×{{ s.mentions }} }</span>
+                    } @empty {
+                      <span class="muted">No catalog keywords matched yet.</span>
+                    }
+                  </div>
+                </div>
+                <div>
+                  <div class="mini-title miss-title">Missing from Your CV ({{ a.missingSkills.length }})</div>
+                  <div class="chips">
+                    @for (s of a.missingSkills; track s.skill) {
+                      <span class="chip chip-missing">{{ s.skill }} @if (s.mentions > 1) { ×{{ s.mentions }} }</span>
+                    } @empty {
+                      <span class="muted">All detected skills are already in your CV!</span>
+                    }
+                  </div>
+                  @if (a.missingSkills.length > 0) {
+                    <p class="tiny-note">Only add a missing skill in your Master Profile if you genuinely have experience with it.</p>
+                  }
+                </div>
+              </div>
+            </div>
+          }
+
+          <!-- Formatting & Export Options -->
+          <div class="card">
+            <div class="card-head">
+              <h2>3. Customize Layout &amp; Summary</h2>
+              <button type="button" class="btn-ghost" (click)="refreshPreview()">Refresh Preview</button>
+            </div>
+
+            <div class="grid-2">
+              <label class="field">
+                <span>Document Language</span>
+                <select [ngModel]="docLanguage" (ngModelChange)="onLanguageSwitch($event)">
+                  <option value="en">English (for international Berlin roles)</option>
+                  <option value="de">Deutsch (for German-language ads)</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>ATS Template Style</span>
+                <select [(ngModel)]="docTemplate" (ngModelChange)="refreshPreview()">
+                  <option value="latex-serif">LaTeX Classic Serif (ultra-clean ATS)</option>
+                  <option value="modern-tabular">German Tabular Sans (modern)</option>
+                </select>
+              </label>
+            </div>
+
+            <label class="field mt-10">
+              <span>Headline / Target Role</span>
+              <input type="text" [(ngModel)]="targetRoleOverride" (blur)="refreshPreview()" />
+            </label>
+
+            <label class="field mt-10">
+              <span>Tailored Summary (2–3 concise lines)</span>
+              <textarea rows="3" [(ngModel)]="customSummary" (blur)="refreshPreview()"></textarea>
+            </label>
+
+            <div class="toggles mt-10">
+              <label class="check-label">
+                <input type="checkbox" [(ngModel)]="includePhoto" (change)="refreshPreview()" />
+                Include photo (AGG optional)
+              </label>
+              <label class="check-label">
+                <input type="checkbox" [(ngModel)]="includeBirthDate" (change)="refreshPreview()" />
+                Include DOB (AGG optional)
+              </label>
+              <label class="check-label">
+                <input type="checkbox" [(ngModel)]="includeWorkPermit" (change)="refreshPreview()" />
+                Include Chancenkarte note
+              </label>
+              <label class="check-label">
+                <input type="checkbox" [(ngModel)]="prioritizeMatchedSkills" (change)="refreshPreview()" />
+                Reorder matched skills first
+              </label>
+            </div>
+          </div>
+
+          <!-- Editable Cover Letter -->
+          @if (editableLetter(); as letter) {
+            <div class="card">
+              <div class="card-head">
+                <h2>4. Cover Letter ({{ letter.language === 'de' ? 'Anschreiben' : 'English' }})</h2>
+                <button type="button" class="btn-ghost" (click)="previewMode.set('letter'); refreshPreview()">
+                  Preview Letter →
+                </button>
+              </div>
+
+              <div class="grid-2">
+                <label class="field">
+                  <span>Company</span>
+                  <input type="text" [(ngModel)]="letter.company" (blur)="refreshPreview()" />
+                </label>
+                <label class="field">
+                  <span>Contact Person</span>
+                  <input type="text" [(ngModel)]="letter.contactPerson" (blur)="refreshPreview()" />
+                </label>
+              </div>
+
+              <div class="grid-2 mt-10">
+                <label class="field">
+                  <span>Subject</span>
+                  <input type="text" [(ngModel)]="letter.subject" (blur)="refreshPreview()" />
+                </label>
+                <label class="field">
+                  <span>Salutation</span>
+                  <input type="text" [(ngModel)]="letter.salutation" (blur)="refreshPreview()" />
+                </label>
+              </div>
+
+              <label class="field mt-10">
+                <span>Body Paragraphs (blank line between paragraphs)</span>
+                <textarea
+                  rows="8"
+                  [ngModel]="letterBodyText()"
+                  (ngModelChange)="updateLetterParagraphs($event)"
+                  (blur)="refreshPreview()"
+                ></textarea>
+              </label>
+
+              @if (generated()?.letterChecks?.length) {
+                <div class="checks-list mt-10">
+                  @for (c of generated()!.letterChecks; track c.code) {
+                    <div class="check-pill" [class]="'lvl-' + c.level">
+                      <strong>[{{ c.level }}]</strong> {{ c.message }}
+                    </div>
+                  }
+                </div>
+              } @else {
+                <div class="alert alert-ok mt-10">Cover letter checks passed: 0 clichés, solid length &amp; tone.</div>
+              }
+            </div>
+          }
+        </section>
+
+        <!-- Right column: Live A4 Preview & One-Click Downloads -->
+        <aside class="right-pane">
+          <div class="card sticky-card">
+            <div class="preview-toolbar">
+              <div class="seg">
+                <button type="button" [class.active]="previewMode() === 'resume'" (click)="previewMode.set('resume')">
+                  Resume / Lebenslauf
+                  @if (generated(); as g) {
+                    <span class="seg-meta">~{{ g.estimatedPagesExact }}p</span>
+                  }
+                </button>
+                <button type="button" [class.active]="previewMode() === 'letter'" (click)="previewMode.set('letter')">
+                  Cover Letter / Anschreiben
+                </button>
+              </div>
+
+              <button type="button" class="btn-ghost btn-sm" (click)="showLatexSource.set(!showLatexSource())">
+                {{ showLatexSource() ? 'Show PDF Preview' : 'View .tex Source' }}
+              </button>
+            </div>
+
+            <div class="download-bar">
+              <button type="button" class="btn-primary btn-sm" (click)="printPdf(previewMode())">
+                Print / Save PDF
+              </button>
+              <button type="button" class="btn-secondary btn-sm" (click)="downloadFile(previewMode() === 'resume' ? 'resume-tex' : 'letter-tex')">
+                Download .tex (LaTeX)
+              </button>
+              <button type="button" class="btn-secondary btn-sm" (click)="downloadFile(previewMode() === 'resume' ? 'resume-html' : 'letter-html')">
+                Download .html
+              </button>
+              @if (previewMode() === 'resume') {
+                <button type="button" class="btn-ghost btn-sm" (click)="copyPlainText()">
+                  Copy ATS Text
+                </button>
+              }
+            </div>
+
+            @if (generated(); as g) {
+              @if (showLatexSource()) {
+                <pre class="tex-box">{{ previewMode() === 'resume' ? g.resumeLatex : g.letterLatex }}</pre>
+              } @else {
+                <div class="iframe-wrap">
+                  <iframe
+                    class="preview-frame"
+                    title="Document Preview"
+                    [srcdoc]="activePreviewHtml()"
+                  ></iframe>
+                </div>
+              }
+            } @else {
+              <div class="empty-preview">Connecting to local API to render your German CV preview...</div>
+            }
+
+            <div class="preview-hint">
+              PDF tip: In the print dialog choose <strong>A4</strong>, <strong>100% scale</strong>, and turn <strong>off Headers &amp; footers</strong>. Or open the <code>.tex</code> file in <a href="https://www.overleaf.com/" target="_blank" rel="noopener">Overleaf</a>.
+            </div>
+          </div>
+        </aside>
+      </div>
+    }
+
+    <!-- ==================== TAB 2: COMPANIES & TRACKER ==================== -->
+    @if (activeTab() === 'companies') {
+      <div class="card mb-16">
+        <div class="market-tip">
+          <div>
+            <h2>Berlin / Germany English-Friendly .NET Strategy</h2>
+            <p>
+              With beginner German, your highest interview rate comes from <strong>international IT consultancies</strong> (global delivery accounts), <strong>Big Four cloud/tech teams</strong>, and <strong>English-first industrial/enterprise teams</strong> (such as Siemens Energy). Remember: even inside global consultancies, <em>filter for English-language postings</em>, because German-client accounts still ask for B2–C1.
+            </p>
+          </div>
+          <div class="stats-grid">
+            <div class="stat"><span>{{ trackerStats().total }}</span><label>Tracked</label></div>
+            <div class="stat"><span>{{ trackerStats().applied }}</span><label>Applied</label></div>
+            <div class="stat ok"><span>{{ trackerStats().interview }}</span><label>Interviews</label></div>
+            <div class="stat"><span>{{ trackerStats().rejected }}</span><label>Rejected</label></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Application Tracker -->
+      @if (applications().length > 0) {
+        <div class="card mb-16">
+          <div class="card-head">
+            <h2>Your Application Tracker</h2>
+          </div>
+          <div class="table-wrap">
+            <table class="tracker-table">
+              <thead>
+                <tr>
+                  <th>Company</th>
+                  <th>Role</th>
+                  <th>Lang / German Req</th>
+                  <th>Match</th>
+                  <th>Status</th>
+                  <th>Applied</th>
+                  <th>Notes</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (rec of applications(); track rec.id) {
+                  <tr>
+                    <td><strong>{{ rec.company }}</strong></td>
+                    <td>{{ rec.role }}</td>
+                    <td>{{ rec.language.toUpperCase() }} · {{ rec.germanRequired || '—' }}</td>
+                    <td>@if (rec.matchScore > 0) { <strong>{{ rec.matchScore }}%</strong> } @else { — }</td>
+                    <td>
+                      <select [(ngModel)]="rec.status" (change)="updateApplication(rec)" class="status-select">
+                        @for (st of statuses; track st) {
+                          <option [value]="st">{{ st }}</option>
+                        }
+                      </select>
+                    </td>
+                    <td><input type="date" [(ngModel)]="rec.appliedDate" (blur)="updateApplication(rec)" class="inline-input" /></td>
+                    <td><input type="text" [(ngModel)]="rec.notes" (blur)="updateApplication(rec)" placeholder="Notes..." class="inline-input notes-input" /></td>
+                    <td><button type="button" class="btn-danger-ghost" (click)="deleteApplication(rec.id)">✕</button></td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      }
+
+      <!-- Target Companies Directory -->
+      <div class="card">
+        <div class="card-head">
+          <h2>Target Companies Hiring English-Speaking .NET / Cloud Engineers ({{ filteredCompanies().length }})</h2>
+          <label class="check-label">
+            <input type="checkbox" [(ngModel)]="englishOnlyFilter" />
+            High English-friendliness only
+          </label>
+        </div>
+
+        <div class="filter-bar">
+          <input type="search" [(ngModel)]="companySearch" placeholder="Search company, city, or note (e.g. Berlin, Wipro, Azure)..." class="search-input" />
+          <div class="filter-chips">
+            @for (cat of categories; track cat) {
+              <button type="button" class="fchip" [class.active]="companyCategory === cat" (click)="companyCategory = cat">
+                {{ cat }}
+              </button>
+            }
+          </div>
+        </div>
+
+        <div class="company-grid mt-12">
+          @for (c of filteredCompanies(); track c.id) {
+            <div class="company-card" [class.former]="c.workedHereBefore">
+              <div class="co-top">
+                <div>
+                  <h3>
+                    {{ c.name }}
+                    @if (c.workedHereBefore) {
+                      <span class="tag-former">Former Employer</span>
+                    }
+                  </h3>
+                  <div class="co-loc">{{ c.category }} · {{ c.locations }}</div>
+                </div>
+                <div class="co-tags">
+                  <span class="tag" [class.tag-high]="c.dotNetLikelihood === 'High'">.NET: {{ c.dotNetLikelihood }}</span>
+                  <span class="tag" [class.tag-high]="c.englishFriendliness === 'High'">EN: {{ c.englishFriendliness }}</span>
+                </div>
+              </div>
+              <p class="co-notes">{{ c.notes }}</p>
+              <div class="co-actions">
+                <a class="btn-secondary btn-sm" [href]="c.careersUrl" target="_blank" rel="noopener">Open Careers ↗</a>
+                <button type="button" class="btn-primary btn-sm" (click)="trackCompany(c)">+ Track</button>
+              </div>
+            </div>
+          }
+        </div>
+      </div>
+    }
+
+    <!-- ==================== TAB 3: MASTER PROFILE ==================== -->
+    @if (activeTab() === 'profile' && profile(); as p) {
+      <div class="profile-layout">
+        <div class="card">
+          <div class="card-head">
+            <h2>Personal Details &amp; Work Authorization</h2>
+            <button type="button" class="btn-primary" (click)="saveProfile()">Save Master Profile</button>
+          </div>
+
+          <div class="photo-row">
+            @if (p.photoDataUrl) {
+              <img [src]="p.photoDataUrl" alt="Profile photo" class="profile-thumb" />
+            }
+            <div>
+              <div class="mini-title">Professional Bewerbungsfoto (AGG voluntary)</div>
+              <input type="file" accept="image/*" (change)="onPhotoSelected($event)" />
+              <div class="tiny-note">Stored locally inside <code>Data/profile.json</code> — never uploaded anywhere.</div>
+            </div>
+          </div>
+
+          <div class="grid-3 mt-12">
+            <label class="field"><span>Full Name</span><input type="text" [(ngModel)]="p.fullName" /></label>
+            <label class="field"><span>Email</span><input type="email" [(ngModel)]="p.email" /></label>
+            <label class="field"><span>Phone</span><input type="text" [(ngModel)]="p.phone" /></label>
+            <label class="field"><span>Street</span><input type="text" [(ngModel)]="p.street" /></label>
+            <label class="field"><span>Postcode</span><input type="text" [(ngModel)]="p.postcode" /></label>
+            <label class="field"><span>City</span><input type="text" [(ngModel)]="p.city" /></label>
+            <label class="field"><span>Date of Birth (DD.MM.YYYY)</span><input type="text" [(ngModel)]="p.birthDate" /></label>
+            <label class="field"><span>LinkedIn</span><input type="text" [(ngModel)]="p.linkedIn" /></label>
+            <label class="field"><span>GitHub</span><input type="text" [(ngModel)]="p.gitHub" /></label>
+          </div>
+
+          <div class="grid-2 mt-10">
+            <label class="field"><span>Work Permit (English)</span><input type="text" [(ngModel)]="p.workPermitEn" /></label>
+            <label class="field"><span>Aufenthaltstitel (Deutsch)</span><input type="text" [(ngModel)]="p.workPermitDe" /></label>
+          </div>
+
+          <div class="grid-2 mt-10">
+            <label class="field"><span>Summary (English)</span><textarea rows="3" [(ngModel)]="p.summaryEn"></textarea></label>
+            <label class="field"><span>Profil (Deutsch)</span><textarea rows="3" [(ngModel)]="p.summaryDe"></textarea></label>
+          </div>
+        </div>
+
+        <div class="grid-2 mt-16">
+          <!-- Languages -->
+          <div class="card">
+            <div class="card-head">
+              <h2>Languages (CEFR Levels)</h2>
+              <button type="button" class="btn-secondary btn-sm" (click)="addLanguage()">+ Add</button>
+            </div>
+            <div class="alert alert-info mb-10">
+              <strong>Honesty matters:</strong> Keep your exact verified CEFR level. Recruiters in Germany often test German in the first screening call.
+            </div>
+            @for (lg of p.languages; track $index) {
+              <div class="lang-row">
+                <input type="text" [(ngModel)]="lg.nameEn" placeholder="English name" />
+                <input type="text" [(ngModel)]="lg.nameDe" placeholder="German name" />
+                <select [(ngModel)]="lg.level">
+                  <option value="A1">A1</option>
+                  <option value="A2">A2</option>
+                  <option value="B1">B1</option>
+                  <option value="B2">B2</option>
+                  <option value="C1">C1</option>
+                  <option value="C2">C2</option>
+                  <option value="native">Native</option>
+                </select>
+                <button type="button" class="btn-danger-ghost" (click)="removeLanguage($index)">✕</button>
+              </div>
+            }
+          </div>
+
+          <!-- Grade Converter -->
+          <div class="card">
+            <div class="card-head">
+              <h2>German Grade Converter (Modified Bavarian Formula)</h2>
+            </div>
+            <div class="grid-3">
+              <label class="field"><span>Your Grade</span><input type="number" step="0.1" [(ngModel)]="calcGrade" /></label>
+              <label class="field"><span>Best Possible</span><input type="number" step="0.1" [(ngModel)]="calcBest" /></label>
+              <label class="field"><span>Lowest Pass</span><input type="number" step="0.1" [(ngModel)]="calcPass" /></label>
+            </div>
+            <button type="button" class="btn-secondary mt-10" (click)="convertGrade()">Calculate German Grade</button>
+            @if (gradeResult(); as gr) {
+              <div class="alert alert-ok mt-10">
+                German grade: <strong>{{ gr.formattedDe }} ({{ gr.ratingDe }})</strong> — write on CV: <code>{{ gr.suggestion }}</code>
+              </div>
+            }
+            @if (gradeError()) {
+              <div class="alert alert-warn mt-10">{{ gradeError() }}</div>
+            }
+            <p class="tiny-note mt-10">Approximation using the modified Bavarian formula: <code>1 + 3 × (best − grade) / (best − pass)</code>, truncated to 1 decimal. Check anabin for official degree recognition.</p>
+          </div>
+        </div>
+
+        <!-- Experience -->
+        <div class="card mt-16">
+          <div class="card-head">
+            <h2>Experience (One Bullet Per Line)</h2>
+            <button type="button" class="btn-primary" (click)="saveProfile()">Save All Changes</button>
+          </div>
+          @for (exp of p.experience; track $index; let i = $index) {
+            <div class="exp-block">
+              <div class="grid-4">
+                <label class="field"><span>Company / Org</span><input type="text" [(ngModel)]="exp.company" /></label>
+                <label class="field"><span>Title (EN)</span><input type="text" [(ngModel)]="exp.titleEn" /></label>
+                <label class="field"><span>Start (YYYY-MM)</span><input type="text" [(ngModel)]="exp.start" /></label>
+                <label class="field"><span>End (YYYY-MM or empty)</span><input type="text" [(ngModel)]="exp.end" /></label>
+              </div>
+              @if (!exp.isGapNote) {
+                <div class="grid-2 mt-10">
+                  <label class="field">
+                    <span>Bullets (English)</span>
+                    <textarea rows="4" [ngModel]="exp.bulletsEn.join('\n')" (ngModelChange)="updateBullets($event, i, 'en')"></textarea>
+                  </label>
+                  <label class="field">
+                    <span>Bullets (Deutsch)</span>
+                    <textarea rows="4" [ngModel]="exp.bulletsDe.join('\n')" (ngModelChange)="updateBullets($event, i, 'de')"></textarea>
+                  </label>
+                </div>
+              }
+            </div>
+          }
+        </div>
+
+        <!-- Skills & Certifications -->
+        <div class="grid-2 mt-16">
+          <div class="card">
+            <div class="card-head"><h2>Skills (Comma-Separated)</h2></div>
+            @for (g of p.skills; track $index; let i = $index) {
+              <label class="field mb-10">
+                <span>{{ g.groupEn }} / {{ g.groupDe }}</span>
+                <textarea rows="2" [ngModel]="g.items.join(', ')" (ngModelChange)="updateSkillItems($event, i)"></textarea>
+              </label>
+            }
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Verified Certifications</h2>
+              <button type="button" class="btn-secondary btn-sm" (click)="addCertification()">+ Add</button>
+            </div>
+            @for (c of p.certifications; track $index) {
+              <div class="cert-row">
+                <input type="text" [(ngModel)]="c.nameEn" placeholder="Certification name" />
+                <input type="text" [(ngModel)]="c.date" placeholder="MM/YYYY" class="cert-date" />
+                <input type="text" [(ngModel)]="c.credentialId" placeholder="ID (optional)" />
+                <button type="button" class="btn-danger-ghost" (click)="removeCertification($index)">✕</button>
+              </div>
+            }
+          </div>
+        </div>
+      </div>
+    }
+
+    <!-- ==================== TAB 4: ATS & LATEX GUIDE ==================== -->
+    @if (activeTab() === 'guide') {
+      <div class="guide-grid">
+        <div class="card">
+          <h2>What LaTeX Actually Does (and Why You Hear "Use LaTeX for ATS")</h2>
+          <p>
+            <strong>LaTeX</strong> is a text-based typesetting system. Instead of dragging boxes around in Word or Canva, you write structured plain text (<code>.tex</code>) and compile it into a sharp, consistent PDF.
+          </p>
+          <p>
+            <strong>The ATS Myth:</strong> Applicant Tracking Systems do <em>not</em> check whether your PDF was built in LaTeX, Word, or HTML/CSS. They simply extract the <strong>text stream and reading order</strong> from the PDF. LaTeX just became famous for ATS because standard LaTeX CVs naturally avoid the things that break parsers!
+          </p>
+          <div class="compare-grid mt-12">
+            <div class="compare-box bad">
+              <h3>What Breaks ATS</h3>
+              <ul>
+                <li>Canva templates with graphics &amp; floating text boxes</li>
+                <li>Skill rating bars, stars, or donut charts</li>
+                <li>Icons instead of text labels ("📞" with no word)</li>
+                <li>Text baked into images (non-selectable PDF)</li>
+                <li>Complex multi-column sidebars that scramble order</li>
+              </ul>
+            </div>
+            <div class="compare-box good">
+              <h3>What BewerbungStudio Guarantees</h3>
+              <ul>
+                <li>100% real, selectable text in strict top-to-bottom order</li>
+                <li>No icons, skill bars, or decorative graphics</li>
+                <li>Standard A4 margins &amp; clean crisp horizontal rules</li>
+                <li>Both <strong>instant PDF print</strong> and <strong>Overleaf-ready <code>.tex</code></strong></li>
+                <li>Plain-text export for Workday / StepStone paste boxes</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>How to Compile Your Downloaded <code>.tex</code> on Overleaf</h2>
+          <ol class="steps-list">
+            <li>Click <strong>Download .tex (LaTeX)</strong> on the Tailor &amp; Generate tab.</li>
+            <li>Go to <a href="https://www.overleaf.com/" target="_blank" rel="noopener">overleaf.com</a> (free account) → <strong>New Project → Upload Project</strong> (or Blank Project and paste the <code>.tex</code> code).</li>
+            <li>Compiler: <code>pdfLaTeX</code> (default). Click <strong>Recompile</strong> → download your crisp PDF!</li>
+          </ol>
+
+          <h2 class="mt-16">Before Sending Any Application in Germany</h2>
+          <ul class="checklist">
+            <li>File names carry your name: <code>CV_FirstName_LastName_Company.pdf</code> / <code>Lebenslauf_FirstName_LastName_Company.pdf</code></li>
+            <li>Every claim, tool, date, and CEFR language level is 100% honest and verifiable</li>
+            <li>PDF is 1–2 A4 pages (never 2.1 pages!) with zero headers/footers from the browser</li>
+            <li>Attach your <strong>B.Sc. IT transcript + Anabin H+ printout</strong> and <strong>HackerRank certificates</strong> when the portal allows attachments</li>
+            <li>70–80% of applications target <strong>English-first teams</strong> while you build German from A1 → B1/B2</li>
+          </ul>
+        </div>
+      </div>
+    }
+  </main>
+</div>

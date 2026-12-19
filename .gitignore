@@ -1,0 +1,27 @@
+# .NET build artifacts
+**/bin/
+**/obj/
+**/*.user
+**/*.suo
+.vs/
+
+# Node / Angular
+**/node_modules/
+**/dist/
+**/.angular/
+**/.cache/
+npm-debug.log*
+
+# Private personal data (NEVER commit real CV, photo, address, or job tracker!)
+backend/BewerbungStudio.Api/Data/profile.json
+backend/BewerbungStudio.Api/Data/applications.json
+backend/BewerbungStudio.Api/Data/companies.json
+backend/BewerbungStudio.Api/Data/*.jpg
+backend/BewerbungStudio.Api/Data/*.jpeg
+backend/BewerbungStudio.Api/Data/*.png
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
